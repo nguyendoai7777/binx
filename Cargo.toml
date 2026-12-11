@@ -1,0 +1,16 @@
+[package]
+name = "binx"
+version = "0.1.0"
+edition = "2024"
+description = "Single multi-call binary replacing shell aliases across Windows, macOS, and Linux"
+
+[dependencies]
+crossterm = "0.28"
+ratatui = { version = "0.29", default-features = false, features = ["crossterm"] }
+
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
