@@ -223,7 +223,12 @@ fn print_command_list() {
             println!("[{}]{suffix}", spec.group);
             current_group = spec.group;
         }
-        println!("  {:<8} {}", spec.name, spec.summary);
+        let note = if !spec.scope.enabled_on_current_os() && spec.scope != CommandScope::WindowsOnly {
+            " [OS built-in]"
+        } else {
+            ""
+        };
+        println!("  {:<8} {}{note}", spec.name, spec.summary);
     }
 }
 

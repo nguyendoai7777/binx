@@ -56,8 +56,9 @@ Tệp nhị phân sau khi build:
    - Linux / macOS: `~/.local/bin`
    - Windows: `%USERPROFILE%\bin`
 2. Tạo điểm vào cho toàn bộ lệnh phù hợp với hệ điều hành:
-   - **Linux / macOS**: symlink tương đối `<cmd> -> binx` cho **30 lệnh chung** (giữ nguyên `rm`, `cat`, `grep`, `ls`, `nano` gốc của hệ thống).
-   - **Windows**: hardlink NTFS `<cmd>.exe` cho **47 lệnh** (30 lệnh chung + 17 lệnh Unix; không cần quyền Admin, 0 byte dung lượng thêm).
+   - **Linux**: symlink tương đối `<cmd> -> binx` cho **31 lệnh** (giữ nguyên coreutils & `clear` gốc của hệ thống).
+   - **macOS**: symlink tương đối `<cmd> -> binx` cho **30 lệnh** (giữ nguyên `/usr/bin/open`, coreutils & `clear` gốc của hệ thống).
+   - **Windows**: hardlink NTFS `<cmd>.exe` cho **46 lệnh** (29 lệnh chung + 17 lệnh Unix; giữ nguyên built-in `ii` và `cls`; không cần quyền Admin, 0 byte dung lượng thêm).
 3. Tự nối `PATH` và gắn đúng 1 dòng hook gợi ý trong khối `# >>> binx >>>`:
    - Linux / macOS: cập nhật `~/.zshrc`, `~/.bashrc`, hoặc `~/.config/fish/config.fish`.
    - Windows: cập nhật User `Path` trong `HKCU\Environment` (không bị cắt 1024 ký tự như `setx`) và gỡ các built-in alias/function xung đột của PowerShell (`rm`, `cat`, `pwd`, `ls`, `cp`, `mv`, `mkdir`) cho cả PowerShell 7 và Windows PowerShell 5.1.
@@ -176,6 +177,7 @@ cls               # Xoá màn hình terminal trên cả Linux, macOS, Windows
 | **npm** | `nr <script> [args...]` | `npm run <script> [args...]` |
 | **npm** | `na [-D] <pkg...>` | `npm add [-D] <pkg...>` |
 | **Git** | `gst` | `git status` |
+| **Git** | `gcl <repo> [dir]` | `git clone <repo> [dir]` |
 | **Git** | `gcmm <msg>` | `git commit -m <msg>` |
 | **Git** | `grc <ref>` | `git reset <ref>` |
 | **Git** | `grhc <ref>` | `git reset --hard <ref>` |

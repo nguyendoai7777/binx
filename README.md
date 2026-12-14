@@ -56,8 +56,9 @@ Output binary:
    - Linux / macOS: `~/.local/bin`
    - Windows: `%USERPROFILE%\bin`
 2. Links commands appropriate for your OS:
-   - **Linux / macOS**: relative symlinks `<cmd> -> binx` for **30 cross-platform commands** (system `rm`, `cat`, `grep`, `ls`, `nano` are not overwritten).
-   - **Windows**: NTFS hardlinks `<cmd>.exe` for **47 commands** (30 cross-platform + 17 Unix commands; no Admin required, 0 extra disk space).
+   - **Linux**: relative symlinks `<cmd> -> binx` for **31 commands** (system coreutils & `clear` are not overwritten).
+   - **macOS**: relative symlinks `<cmd> -> binx` for **30 commands** (system `/usr/bin/open`, coreutils & `clear` are not overwritten).
+   - **Windows**: NTFS hardlinks `<cmd>.exe` for **46 commands** (29 cross-platform + 17 Unix commands; keeps built-in `ii` and `cls`; no Admin required, 0 extra disk space).
 3. Connects `PATH` and registers a 1-line completion hook inside a managed `# >>> binx >>>` block:
    - Linux / macOS: updates `~/.zshrc`, `~/.bashrc`, or `~/.config/fish/config.fish`.
    - Windows: updates User `Path` in `HKCU\Environment` (without `setx`'s 1024-char limit) and unaliases conflicting PowerShell built-ins (`rm`, `cat`, `pwd`, `ls`, `cp`, `mv`, `mkdir`) in both PowerShell 7 and Windows PowerShell 5.1 profiles.
@@ -176,6 +177,7 @@ cls               # Clear terminal screen on Linux, macOS, and Windows
 | **npm** | `nr <script> [args...]` | `npm run <script> [args...]` |
 | **npm** | `na [-D] <pkg...>` | `npm add [-D] <pkg...>` |
 | **Git** | `gst` | `git status` |
+| **Git** | `gcl <repo> [dir]` | `git clone <repo> [dir]` |
 | **Git** | `gcmm <msg>` | `git commit -m <msg>` |
 | **Git** | `grc <ref>` | `git reset <ref>` |
 | **Git** | `grhc <ref>` | `git reset --hard <ref>` |

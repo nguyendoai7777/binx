@@ -13,8 +13,12 @@ const COLOR_RESET: &str = "\x1b[0m";
 pub enum CommandScope {
     /// Cài trên cả Windows, macOS, Linux.
     All,
-    /// Chỉ link khi `install` trên Windows (Linux/macOS giữ nguyên coreutils hệ thống).
+    /// Chỉ link khi `install` trên Windows (Linux/macOS giữ nguyên coreutils / built-in hệ thống).
     WindowsOnly,
+    /// Chỉ link khi `install` trên Linux / macOS (Windows giữ nguyên built-in như `ii`, `cls`).
+    UnixOnly,
+    /// Link trên Windows / Linux (macOS giữ nguyên `/usr/bin/open` hệ thống).
+    NotMacOs,
 }
 
 impl CommandScope {
@@ -22,6 +26,8 @@ impl CommandScope {
         match self {
             Self::All => true,
             Self::WindowsOnly => cfg!(windows),
+            Self::UnixOnly => cfg!(unix),
+            Self::NotMacOs => !cfg!(target_os = "macos"),
         }
     }
 }
@@ -106,21 +112,21 @@ pub const COMMANDS: &[CommandSpec] = &[
         name: "ii",
         group: "system",
         summary: "Mở Explorer / Finder / trình quản lý tệp tại thư mục (mặc định .)",
-        scope: CommandScope::All,
+        scope: CommandScope::UnixOnly,
         action: CommandAction::OpenPath,
     },
     CommandSpec {
         name: "open",
         group: "system",
         summary: "Đồng nhất lệnh mở thư mục / tệp trên Windows, macOS, Linux",
-        scope: CommandScope::All,
+        scope: CommandScope::NotMacOs,
         action: CommandAction::OpenPath,
     },
     CommandSpec {
         name: "cls",
         group: "system",
         summary: "Xoá màn hình terminal",
-        scope: CommandScope::All,
+        scope: CommandScope::UnixOnly,
         action: CommandAction::ClearScreen,
     },
     CommandSpec {
@@ -186,6 +192,7 @@ pub const COMMANDS: &[CommandSpec] = &[
     },
     // Git
     forward("gst", "git", "git status", "git", &["status"]),
+    forward("gcl", "git", "git clone <repo> [dir]", "git", &["clone"]),
     forward("grhc", "git", "git reset --hard <ref>", "git", &["reset", "--hard"]),
     forward("gcmm", "git", "git commit -m <message>", "git", &["commit", "-m"]),
     forward("grc", "git", "git reset <ref>", "git", &["reset"]),
@@ -307,7 +314,7 @@ mod tests {
         for name in [
             "ii", "open", "cls", "disk", "pfind", "pkill", "ipcfg", "gst", "bi", "ba", "bd", "br",
             "bs",
-            "pi", "pa", "pr", "ns", "nb", "nr", "na", "grhc", "gcmm", "grc", "grho", "gmg", "lg",
+            "pi", "pa", "pr", "ns", "nb", "nr", "na", "gcl", "grhc", "gcmm", "grc", "grho", "gmg", "lg",
             "gnb", "gpl", "gph", "gfph", "pwd", "rm", "cat", "grep", "nano", "touch", "which",
             "head", "tail", "wc", "ls", "ll", "mkdir", "cp", "mv", "sudo", "clear",
         ] {
@@ -316,12 +323,15 @@ mod tests {
     }
 
     #[test]
-    fn unix_coreutils_are_windows_only_scope() {
-        for name in ["rm", "cat", "pwd", "grep", "nano", "ls"] {
+    fn os_builtin_commands_do_not_override_native_scope() {
+        for name in ["rm", "cat", "pwd", "grep", "nano", "ls", "clear"] {
             assert_eq!(find_command(name).unwrap().scope, CommandScope::WindowsOnly);
         }
+        assert_eq!(find_command("ii").unwrap().scope, CommandScope::UnixOnly);
+        assert_eq!(find_command("cls").unwrap().scope, CommandScope::UnixOnly);
+        assert_eq!(find_command("open").unwrap().scope, CommandScope::NotMacOs);
         assert_eq!(find_command("gst").unwrap().scope, CommandScope::All);
-        assert_eq!(find_command("ii").unwrap().scope, CommandScope::All);
+        assert_eq!(find_command("gcl").unwrap().scope, CommandScope::All);
     }
 
     #[test]

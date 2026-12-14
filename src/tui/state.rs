@@ -470,6 +470,7 @@ pub fn command_needs_args(name: &str) -> bool {
             | "pr"
             | "nr"
             | "na"
+            | "gcl"
             | "grhc"
             | "gcmm"
             | "grc"
