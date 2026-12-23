@@ -36,17 +36,8 @@ pub fn handle_key(app: &mut AppState, key: KeyEvent) -> bool {
         Modal::None => {}
     }
 
-    // Chế độ đang gõ ô lọc ở Commands hoặc Processes
-    if app.cmd_filtering {
-        handle_cmd_filter_key(app, key);
-        return false;
-    }
-    if app.proc_filtering {
-        handle_proc_filter_key(app, key);
-        return false;
-    }
-
     // Phím copy toàn cục: Ctrl+O (copy cả dòng) và Ctrl+Y (mở menu chọn copy kiểu lazygit)
+    // Hoạt động cả khi đang ở chế độ tìm kiếm.
     if key.modifiers.contains(KeyModifiers::CONTROL) {
         match key.code {
             KeyCode::Char('o') | KeyCode::Char('O') => {
@@ -67,6 +58,21 @@ pub fn handle_key(app: &mut AppState, key: KeyEvent) -> bool {
             }
             _ => {}
         }
+    }
+
+    // Phím chức năng có Ctrl / Alt của tab Processes hoạt động cả khi đang gõ search.
+    if app.tab == ActiveTab::Processes && handle_processes_shortcut(app, key) {
+        return false;
+    }
+
+    // Chế độ đang gõ ô lọc ở Commands hoặc Processes
+    if app.cmd_filtering {
+        handle_cmd_filter_key(app, key);
+        return false;
+    }
+    if app.proc_filtering {
+        handle_proc_filter_key(app, key);
+        return false;
     }
 
     // Phím toàn cục
@@ -241,14 +247,67 @@ fn handle_commands_tab_key(app: &mut AppState, key: KeyEvent) {
     }
 }
 
-fn handle_processes_tab_key(app: &mut AppState, key: KeyEvent) {
-    if key.modifiers.contains(KeyModifiers::CONTROL)
-        && matches!(key.code, KeyCode::Char('f') | KeyCode::Char('F'))
-    {
+/// Xử lý tổ hợp phím chức năng (Ctrl / Alt) của tab Processes.
+/// Trả về `true` nếu phím đã được xử lý (chạy được cả khi đang ở chế độ tìm kiếm).
+fn handle_processes_shortcut(app: &mut AppState, key: KeyEvent) -> bool {
+    let ctrl = key.modifiers.contains(KeyModifiers::CONTROL);
+    let shift = key.modifiers.contains(KeyModifiers::SHIFT);
+    let alt = key.modifiers.contains(KeyModifiers::ALT);
+
+    // Ctrl+Shift+F hoặc Alt+F: mở chế độ tìm kiếm
+    if ((ctrl && shift) || alt) && matches!(key.code, KeyCode::Char('f') | KeyCode::Char('F')) {
         app.proc_filtering = true;
-        return;
+        return true;
     }
 
+    if !ctrl && !alt {
+        return false;
+    }
+
+    match key.code {
+        // Ctrl+F: Freeze / Resume live 1s
+        KeyCode::Char('f') | KeyCode::Char('F') if ctrl && !shift => {
+            app.proc_frozen = !app.proc_frozen;
+            if app.proc_frozen {
+                app.status_msg = "Frozen (press Ctrl+F to resume live 1s)".to_string();
+            } else {
+                app.request_processes_refresh(true);
+            }
+            true
+        }
+        // Ctrl+X: Force kill (-9) process đang chọn + toàn bộ tiến trình con
+        KeyCode::Char('x') | KeyCode::Char('X') => {
+            if let Some(p) = app.filtered_processes().get(app.proc_selected) {
+                app.modal = Modal::KillConfirm(KillConfirm {
+                    pid: p.pid,
+                    name: p.name.clone(),
+                    ports: p.ports.clone(),
+                });
+            }
+            true
+        }
+        // Ctrl+S: đổi thứ tự Sort
+        KeyCode::Char('s') | KeyCode::Char('S') => {
+            app.proc_sort = app.proc_sort.next();
+            app.proc_selected = 0;
+            true
+        }
+        // Ctrl+P: bật / tắt chỉ hiện process đang mở port
+        KeyCode::Char('p') | KeyCode::Char('P') => {
+            app.proc_only_ports = !app.proc_only_ports;
+            app.proc_selected = 0;
+            true
+        }
+        // Ctrl+R: làm mới danh sách process
+        KeyCode::Char('r') | KeyCode::Char('R') => {
+            app.request_processes_refresh(false);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn handle_processes_tab_key(app: &mut AppState, key: KeyEvent) {
     if app.focus == FocusPane::Right {
         match key.code {
             KeyCode::Down | KeyCode::Char('j') => {
@@ -294,40 +353,12 @@ fn handle_processes_tab_key(app: &mut AppState, key: KeyEvent) {
             app.proc_detail_scroll = 0;
         }
         KeyCode::Char('/') => app.proc_filtering = true,
-        KeyCode::Char('p') => {
-            app.proc_only_ports = !app.proc_only_ports;
-            app.proc_selected = 0;
-        }
-        KeyCode::Char('s') => {
-            app.proc_sort = app.proc_sort.next();
-            app.proc_selected = 0;
-        }
-        KeyCode::Char('f') | KeyCode::Char('F') => {
-            app.proc_frozen = !app.proc_frozen;
-            if app.proc_frozen {
-                app.status_msg = "Frozen (press f to resume live 1s)".to_string();
-            } else {
-                app.request_processes_refresh(true);
-            }
-        }
-        KeyCode::Char('r') => app.request_processes_refresh(false),
-        KeyCode::Char('K') => {
+        KeyCode::Delete => {
             if let Some(p) = app.filtered_processes().get(app.proc_selected) {
                 app.modal = Modal::KillConfirm(KillConfirm {
                     pid: p.pid,
                     name: p.name.clone(),
                     ports: p.ports.clone(),
-                    force_default: true,
-                });
-            }
-        }
-        KeyCode::Char('x') | KeyCode::Delete => {
-            if let Some(p) = app.filtered_processes().get(app.proc_selected) {
-                app.modal = Modal::KillConfirm(KillConfirm {
-                    pid: p.pid,
-                    name: p.name.clone(),
-                    ports: p.ports.clone(),
-                    force_default: false,
                 });
             }
         }

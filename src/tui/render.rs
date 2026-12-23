@@ -87,7 +87,7 @@ fn draw_app_tab_bar(f: &mut Frame, area: Rect, app: &AppState) {
             "Enter:Run  a:Args  /:Filter  ←/→:Pane  Ctrl+O:Copy  Ctrl+Y:CopyMenu"
         }
         ActiveTab::Processes => {
-            "Ctrl+F:Search  f:Freeze  ←/→:Pane  Ctrl+O:Copy  Ctrl+Y:CopyMenu  p:Ports  s:Sort  x:Kill"
+            "Ctrl+Shift+F:Search  Ctrl+F:Freeze  Ctrl+X:ForceKill  Ctrl+S:Sort  Ctrl+P:Ports  Ctrl+O:Copy  Ctrl+Y:Menu"
         }
         ActiveTab::Disk => {
             "Enter:OpenDir  Backspace:Parent  ←/→:Pane  Ctrl+O:Copy  Ctrl+Y:CopyMenu  r:Refresh"

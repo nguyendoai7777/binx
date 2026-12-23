@@ -35,16 +35,15 @@ pub fn draw_help_dialog(f: &mut Frame, area: Rect) {
         help_row("/", "Filter commands by name, group, or description"),
         Line::from(""),
         Line::from(Span::styled(
-            "[2] Processes Tab",
+            "[2] Processes Tab (Ctrl/Alt shortcuts work even while searching)",
             Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
         )),
-        help_row("Ctrl+F / /", "Fuzzy search processes by name, type, or port (accent & space tolerant)"),
-        help_row("p", "Toggle listening-ports-only (servers) filter"),
-        help_row("s", "Cycle sort order (CPU -> RAM -> PID -> Name)"),
-        help_row("f / F", "Freeze / resume 1s realtime refresh"),
-        help_row("K (Shift+k)", "Force kill (-9) selected process + all children"),
-        help_row("x / Delete", "Kill selected process + all child processes"),
-        help_row("r", "Refresh process table"),
+        help_row("Ctrl+Shift+F / Alt+F", "Fuzzy search processes by name, type, or port"),
+        help_row("Ctrl+F", "Freeze / resume 1s realtime refresh"),
+        help_row("Ctrl+X / Delete", "Force kill (-9) selected process + all children"),
+        help_row("Ctrl+S", "Cycle sort order (CPU -> RAM -> PID -> Name)"),
+        help_row("Ctrl+P", "Toggle listening-ports-only (servers) filter"),
+        help_row("Ctrl+R", "Refresh process table"),
         Line::from(""),
         Line::from(Span::styled(
             "[3] Disk & [4] Network Tabs",
@@ -170,21 +169,10 @@ pub fn draw_kill_confirm_dialog(f: &mut Frame, area: Rect, target: &KillConfirm)
             .join(", ")
     };
 
-    let action_label = if target.force_default {
-        "FORCE KILL (-9)"
-    } else {
-        "Kill"
-    };
-    let title = if target.force_default {
-        " Confirm Force Kill (-9) Process Tree "
-    } else {
-        " Confirm Kill Process Tree "
-    };
-
     let lines = vec![
         Line::from(""),
         Line::from(vec![
-            Span::raw(format!("  {action_label} process ")),
+            Span::raw("  FORCE KILL (-9) process "),
             Span::styled(
                 &target.name,
                 Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
@@ -196,20 +184,14 @@ pub fn draw_kill_confirm_dialog(f: &mut Frame, area: Rect, target: &KillConfirm)
         Line::from(vec![
             Span::raw("  "),
             Span::styled("[y / Enter]", Style::default().fg(Color::Red).add_modifier(Modifier::BOLD)),
-            Span::raw(if target.force_default {
-                " Force kill (-9)   "
-            } else {
-                " Confirm kill   "
-            }),
-            Span::styled("[f]", Style::default().fg(Color::Yellow).add_modifier(Modifier::BOLD)),
-            Span::raw(" Force (-9)   "),
+            Span::raw(" Force kill (-9)   "),
             Span::styled("[n / Esc]", Style::default().fg(Color::Cyan)),
             Span::raw(" Cancel"),
         ]),
     ];
 
     let block = Block::default()
-        .title(title)
+        .title(" Confirm Force Kill (-9) Process Tree ")
         .borders(Borders::ALL)
         .border_type(BorderType::Rounded)
         .border_style(Style::default().fg(Color::Red));

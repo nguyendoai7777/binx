@@ -13,7 +13,10 @@ use std::io;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{
+    self, Event, KeyCode, KeyEventKind, KeyModifiers, KeyboardEnhancementFlags,
+    PopKeyboardEnhancementFlags, PushKeyboardEnhancementFlags,
+};
 use crossterm::execute;
 use crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
@@ -35,6 +38,12 @@ pub fn run_tui() -> ExitCode {
         eprintln!("binx: failed to enter alternate screen: {err}");
         return ExitCode::from(1);
     }
+    // Bật chế độ phân biệt tổ hợp phím (vd Ctrl+Shift+F vs Ctrl+F) nếu terminal hỗ trợ.
+    let enhanced_keys = execute!(
+        stdout,
+        PushKeyboardEnhancementFlags(KeyboardEnhancementFlags::DISAMBIGUATE_ESCAPE_CODES)
+    )
+    .is_ok();
 
     let backend = CrosstermBackend::new(stdout);
     let result = match Terminal::new(backend) {
@@ -42,6 +51,9 @@ pub fn run_tui() -> ExitCode {
         Err(err) => Err(err),
     };
 
+    if enhanced_keys {
+        let _ = execute!(io::stdout(), PopKeyboardEnhancementFlags);
+    }
     let _ = disable_raw_mode();
     let _ = execute!(io::stdout(), LeaveAlternateScreen);
 

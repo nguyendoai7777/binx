@@ -51,23 +51,11 @@ pub fn handle_kill_modal_key(app: &mut AppState, key: KeyEvent) {
     };
     let pid = target.pid;
     let name = target.name.clone();
-    let force_default = target.force_default;
     match key.code {
         KeyCode::Esc | KeyCode::Char('n') | KeyCode::Char('N') => {
             app.modal = Modal::None;
         }
         KeyCode::Enter | KeyCode::Char('y') | KeyCode::Char('Y') => {
-            app.modal = Modal::None;
-            if force_default {
-                app.execute_binx_command("pkill", &format!("-9 {pid}"));
-                app.status_msg = format!("Force-killed {name} (PID {pid}) + children");
-            } else {
-                app.execute_binx_command("pkill", &pid.to_string());
-                app.status_msg = format!("Killed {name} (PID {pid}) + children");
-            }
-            app.request_processes_refresh(false);
-        }
-        KeyCode::Char('f') | KeyCode::Char('F') => {
             app.modal = Modal::None;
             app.execute_binx_command("pkill", &format!("-9 {pid}"));
             app.status_msg = format!("Force-killed {name} (PID {pid}) + children");

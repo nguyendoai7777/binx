@@ -97,7 +97,6 @@ pub struct KillConfirm {
     pub pid: u32,
     pub name: String,
     pub ports: Vec<u16>,
-    pub force_default: bool,
 }
 
 pub struct CopyItem {

@@ -44,12 +44,12 @@ pub fn draw_processes_tab(f: &mut Frame, area: Rect, app: &AppState) {
 fn draw_process_search_bar(f: &mut Frame, area: Rect, app: &AppState) {
     let (title, border_color) = if app.proc_filtering {
         (
-            " Search Processes (Name / Type / Port) — Enter:Done  Esc:Clear  Ctrl+U:Reset ",
+            " Search Processes (Name / Type / Port) — Enter:Done  Esc:Clear  Ctrl+U:Reset  Ctrl+X:ForceKill ",
             Color::Green,
         )
     } else {
         (
-            " Search Filter (Name / Type / Port) — Ctrl+F or /:Edit ",
+            " Search Filter (Name / Type / Port) — Ctrl+Shift+F / Alt+F:Edit ",
             Color::Cyan,
         )
     };
