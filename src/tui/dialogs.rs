@@ -1,10 +1,11 @@
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::{Alignment, Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Clear, List, ListItem, Paragraph, Wrap};
 
 use crate::tui::state::{ArgPrompt, KillConfirm};
+use crate::tui::types::CopyMenu;
 
 pub fn draw_help_dialog(f: &mut Frame, area: Rect) {
     let popup = centered_rect(72, 76, area);
@@ -16,7 +17,9 @@ pub fn draw_help_dialog(f: &mut Frame, area: Rect) {
             Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
         )),
         help_row("1 / 2 / 3 / 4", "Switch tab: Commands | Processes | Disk | Network"),
-        help_row("Tab", "Switch focus between Left and Right pane"),
+        help_row("← / → or Tab", "Switch focus between panes"),
+        help_row("Ctrl+O", "Copy selected row / active pane text to clipboard"),
+        help_row("Ctrl+Y", "Open Copy to clipboard menu (lazygit-style)"),
         help_row("↑ / ↓ or j / k", "Move selection / scroll output"),
         help_row("PgUp / PgDn", "Fast scroll up / down (15 rows)"),
         help_row("Home / End", "Jump to top / bottom of list"),
@@ -35,7 +38,7 @@ pub fn draw_help_dialog(f: &mut Frame, area: Rect) {
             "[2] Processes Tab",
             Style::default().fg(Color::Green).add_modifier(Modifier::BOLD),
         )),
-        help_row("/", "Fuzzy search processes by name / command"),
+        help_row("Ctrl+F / /", "Fuzzy search processes by name, type, or port (accent & space tolerant)"),
         help_row("p", "Toggle listening-ports-only (servers) filter"),
         help_row("s", "Cycle sort order (CPU -> RAM -> PID -> Name)"),
         help_row("f / F", "Freeze / resume 1s realtime refresh"),
@@ -212,6 +215,78 @@ pub fn draw_kill_confirm_dialog(f: &mut Frame, area: Rect, target: &KillConfirm)
         .border_style(Style::default().fg(Color::Red));
 
     f.render_widget(Paragraph::new(lines).block(block), popup);
+}
+
+pub fn draw_copy_menu_dialog(f: &mut Frame, area: Rect, menu: &CopyMenu) {
+    let height = (menu.items.len() as u16 + 2).min(area.height.saturating_sub(4));
+    let width = 56u16.min(area.width.saturating_sub(4));
+    let x = area.x + area.width.saturating_sub(width) / 2;
+    let y = area.y + area.height.saturating_sub(height) / 2;
+    let popup = Rect::new(x, y, width, height);
+    f.render_widget(Clear, popup);
+
+    let counter = format!(
+        " {} of {} ",
+        (menu.selected + 1).min(menu.items.len()),
+        menu.items.len()
+    );
+    let block = Block::default()
+        .title("Copy to clipboard")
+        .title_bottom(Line::from(counter).alignment(Alignment::Right))
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(Color::Green));
+
+    let items: Vec<ListItem> = menu
+        .items
+        .iter()
+        .enumerate()
+        .map(|(idx, item)| {
+            let selected = idx == menu.selected;
+            let disabled = item.is_disabled();
+            let key_str = match item.key {
+                Some(ch) => format!(" {ch} "),
+                None => "   ".to_string(),
+            };
+
+            let (key_style, label_style) = if selected {
+                let bg = Style::default().bg(Color::Blue);
+                if disabled {
+                    (
+                        bg.fg(Color::DarkGray),
+                        bg.fg(Color::Gray).add_modifier(Modifier::CROSSED_OUT),
+                    )
+                } else {
+                    (
+                        bg.fg(Color::Green).add_modifier(Modifier::BOLD),
+                        bg.fg(Color::White).add_modifier(Modifier::BOLD),
+                    )
+                }
+            } else if disabled {
+                (
+                    Style::default().fg(Color::DarkGray),
+                    Style::default()
+                        .fg(Color::DarkGray)
+                        .add_modifier(Modifier::CROSSED_OUT),
+                )
+            } else {
+                (
+                    Style::default().fg(Color::Green),
+                    Style::default().fg(Color::White),
+                )
+            };
+
+            let pad = width
+                .saturating_sub(2)
+                .saturating_sub(3 + item.label.len() as u16) as usize;
+            ListItem::new(Line::from(vec![
+                Span::styled(key_str, key_style),
+                Span::styled(format!("{}{}", item.label, " ".repeat(pad)), label_style),
+            ]))
+        })
+        .collect();
+
+    f.render_widget(List::new(items).block(block), popup);
 }
 
 fn help_row<'a>(key: &'a str, desc: &'a str) -> Line<'a> {

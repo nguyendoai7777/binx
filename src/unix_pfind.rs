@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::io::{self, IsTerminal};
 use std::process::ExitCode;
 
+use crate::fuzzy::fuzzy_score_process;
 use crate::unix_proc::{ProcInfo, collect_processes};
 
 const COLOR_BOLD: &str = "\x1b[1m";
@@ -144,14 +145,7 @@ pub fn cmd_pfind(args: &[String]) -> ExitCode {
             let best = queries
                 .iter()
                 .filter_map(|q| {
-                    let name_score = fuzzy_score(q, &p.name);
-                    let cmd_score = fuzzy_score(q, &p.cmdline).map(|s| s - 30);
-                    match (name_score, cmd_score) {
-                        (Some(a), Some(b)) => Some(a.max(b)),
-                        (Some(a), None) => Some(a),
-                        (None, Some(b)) => Some(b),
-                        (None, None) => None,
-                    }
+                    fuzzy_score_process(q, &p.name, &p.proc_type, &p.cmdline, &p.ports)
                 })
                 .max();
             let Some(score) = best else {
@@ -263,7 +257,13 @@ fn print_process_table(rows: &[(i32, ProcInfo)], color: bool) {
         .map(|(_, p)| p.name.chars().count())
         .max()
         .unwrap_or(10)
-        .clamp(10, 26);
+        .clamp(10, 22);
+    let type_w = rows
+        .iter()
+        .map(|(_, p)| p.proc_type.chars().count())
+        .max()
+        .unwrap_or(4)
+        .clamp(4, 14);
 
     let port_strs: Vec<String> = rows
         .iter()
@@ -286,7 +286,7 @@ fn print_process_table(rows: &[(i32, ProcInfo)], color: bool) {
         .unwrap_or(4)
         .clamp(6, 32);
 
-    let widths = [name_w, 7, 6, 9, 8, port_w];
+    let widths = [name_w, type_w, 7, 6, 9, 8, port_w];
     let top = draw_border('╭', '┬', '╮', &widths);
     let mid = draw_border('├', '┼', '┤', &widths);
     let bot = draw_border('╰', '┴', '╯', &widths);
@@ -301,19 +301,24 @@ fn print_process_table(rows: &[(i32, ProcInfo)], color: bool) {
     println!("{b_start}{top}{b_end}");
     if color {
         println!(
-            "{bar} {COLOR_BOLD}{:<name_w$}{COLOR_RESET} {bar} {COLOR_BOLD}{:>7}{COLOR_RESET} {bar} {COLOR_BOLD}{:>6}{COLOR_RESET} {bar} {COLOR_BOLD}{:>9}{COLOR_RESET} {bar} {COLOR_BOLD}{:>8}{COLOR_RESET} {bar} {COLOR_BOLD}{:<port_w$}{COLOR_RESET} {bar}",
-            "Name", "PID", "CPU", "RAM", "GPU", "Port"
+            "{bar} {COLOR_BOLD}{:<name_w$}{COLOR_RESET} {bar} {COLOR_BOLD}{:<type_w$}{COLOR_RESET} {bar} {COLOR_BOLD}{:>7}{COLOR_RESET} {bar} {COLOR_BOLD}{:>6}{COLOR_RESET} {bar} {COLOR_BOLD}{:>9}{COLOR_RESET} {bar} {COLOR_BOLD}{:>8}{COLOR_RESET} {bar} {COLOR_BOLD}{:<port_w$}{COLOR_RESET} {bar}",
+            "Name", "Type", "PID", "CPU", "RAM", "GPU", "Port"
         );
     } else {
         println!(
-            "{bar} {:<name_w$} {bar} {:>7} {bar} {:>6} {bar} {:>9} {bar} {:>8} {bar} {:<port_w$} {bar}",
-            "Name", "PID", "CPU", "RAM", "GPU", "Port"
+            "{bar} {:<name_w$} {bar} {:<type_w$} {bar} {:>7} {bar} {:>6} {bar} {:>9} {bar} {:>8} {bar} {:<port_w$} {bar}",
+            "Name", "Type", "PID", "CPU", "RAM", "GPU", "Port"
         );
     }
     println!("{b_start}{mid}{b_end}");
 
     for ((_, p), ports_raw) in rows.iter().zip(port_strs.iter()) {
         let name = truncate_chars(&p.name, name_w);
+        let ptype = if p.proc_type.is_empty() {
+            "-".to_string()
+        } else {
+            truncate_chars(&p.proc_type, type_w)
+        };
         let cpu_raw = format!("{:.1}%", p.cpu_pct);
         let ram = format_ram(p.ram_bytes);
         let gpu = p.gpu_mem.as_deref().unwrap_or("-");
@@ -332,14 +337,19 @@ fn print_process_table(rows: &[(i32, ProcInfo)], color: bool) {
             } else {
                 COLOR_CYAN
             };
+            let type_col = if p.proc_type.is_empty() {
+                COLOR_DIM
+            } else {
+                ""
+            };
             println!(
-                "{bar} {:<name_w$} {bar} {:>7} {bar} {cpu_col}{:>6}{COLOR_RESET} {bar} {:>9} {bar} {:>8} {bar} {port_col}{:<port_w$}{COLOR_RESET} {bar}",
-                name, p.pid, cpu_raw, ram, gpu, ports
+                "{bar} {:<name_w$} {bar} {type_col}{:<type_w$}{COLOR_RESET} {bar} {:>7} {bar} {cpu_col}{:>6}{COLOR_RESET} {bar} {:>9} {bar} {:>8} {bar} {port_col}{:<port_w$}{COLOR_RESET} {bar}",
+                name, ptype, p.pid, cpu_raw, ram, gpu, ports
             );
         } else {
             println!(
-                "{bar} {:<name_w$} {bar} {:>7} {bar} {:>6} {bar} {:>9} {bar} {:>8} {bar} {:<port_w$} {bar}",
-                name, p.pid, cpu_raw, ram, gpu, ports
+                "{bar} {:<name_w$} {bar} {:<type_w$} {bar} {:>7} {bar} {:>6} {bar} {:>9} {bar} {:>8} {bar} {:<port_w$} {bar}",
+                name, ptype, p.pid, cpu_raw, ram, gpu, ports
             );
         }
     }
@@ -359,71 +369,6 @@ fn draw_border(left: char, sep: char, right: char, widths: &[usize]) -> String {
     }
     out.push(right);
     out
-}
-
-/// Fuzzy search (case-insensitive): ưu tiên khớp chính xác > tiền tố > chứa chuỗi > subsequence liền kề.
-/// Hỗ trợ truy vấn có khoảng trắng (vd `"vs code"`, `"coc coc"` khớp cả `"vscode"`, `"coccoc"`).
-pub fn fuzzy_score(query: &str, candidate: &str) -> Option<i32> {
-    let q = query.trim().to_ascii_lowercase();
-    if q.is_empty() {
-        return Some(0);
-    }
-    let c = candidate.to_ascii_lowercase();
-    let direct = fuzzy_score_raw(&q, &c);
-    if q.contains(' ') {
-        let q_compact: String = q.chars().filter(|ch| !ch.is_whitespace()).collect();
-        let c_compact: String = c
-            .chars()
-            .filter(|ch| !ch.is_whitespace() && *ch != '-' && *ch != '_')
-            .collect();
-        let compact = fuzzy_score_raw(&q_compact, &c_compact).map(|s| s - 10);
-        return match (direct, compact) {
-            (Some(a), Some(b)) => Some(a.max(b)),
-            (Some(a), None) => Some(a),
-            (None, Some(b)) => Some(b),
-            (None, None) => None,
-        };
-    }
-    direct
-}
-
-fn fuzzy_score_raw(q: &str, c: &str) -> Option<i32> {
-    if c == q {
-        return Some(1000);
-    }
-    if c.starts_with(q) {
-        return Some(800 - (c.len() as i32 - q.len() as i32).min(200));
-    }
-    if let Some(pos) = c.find(q) {
-        return Some(600 - (pos as i32).min(200));
-    }
-
-    // Fuzzy subsequence matching: mọi ký tự của `q` xuất hiện theo thứ tự trong `c`.
-    let mut score = 300i32;
-    let mut c_chars = c.char_indices().peekable();
-    let mut prev_pos: Option<usize> = None;
-
-    for qc in q.chars() {
-        let mut found = None;
-        for (idx, cc) in c_chars.by_ref() {
-            if cc == qc {
-                found = Some(idx);
-                break;
-            }
-        }
-        let pos = found?;
-        if let Some(prev) = prev_pos {
-            if pos == prev + 1 {
-                score += 15; // Thưởng cho ký tự khớp liền kề
-            } else {
-                score -= ((pos - prev) as i32).min(15);
-            }
-        } else if pos == 0 {
-            score += 20;
-        }
-        prev_pos = Some(pos);
-    }
-    Some(score)
 }
 
 fn format_ram(bytes: u64) -> String {
@@ -454,6 +399,7 @@ fn truncate_chars(s: &str, max_len: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::fuzzy::fuzzy_score;
 
     #[test]
     fn fuzzy_ranks_exact_prefix_substring_and_subsequence() {

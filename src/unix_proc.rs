@@ -1,5 +1,6 @@
 use std::collections::HashMap;
 use std::process::Command;
+use std::sync::OnceLock;
 use std::thread;
 
 #[cfg(target_os = "linux")]
@@ -7,10 +8,13 @@ use std::fs;
 #[cfg(windows)]
 use std::time::Instant;
 
+use crate::unix_proc_name::resolve_name_and_type;
+
 #[derive(Debug, Clone)]
 pub struct ProcInfo {
     pub pid: u32,
     pub name: String,
+    pub proc_type: String,
     pub cmdline: String,
     pub cpu_pct: f64,
     pub ram_bytes: u64,
@@ -205,11 +209,13 @@ fn parse_unix_ps_output(text: &str) -> Vec<ProcInfo> {
         // Chuẩn hoá Irix mode của `ps` (100% * N cores) về thang chuẩn 0%–100%.
         let cpu_pct = (cpu_s.parse::<f64>().unwrap_or(0.0) / cores).clamp(0.0, 100.0);
         let ram_bytes = rss_s.parse::<u64>().unwrap_or(0).saturating_mul(1024);
-        let name = comm.rsplit('/').next().unwrap_or(comm).to_string();
+        let raw_name = comm.rsplit('/').next().unwrap_or(comm);
         let cmdline = parts.collect::<Vec<_>>().join(" ");
+        let (name, proc_type) = resolve_name_and_type(raw_name, &cmdline);
         procs.push(ProcInfo {
             pid,
             name,
+            proc_type,
             cmdline,
             cpu_pct,
             ram_bytes,
@@ -226,7 +232,8 @@ pub(crate) fn collect_base_processes() -> Result<Vec<ProcInfo>, String> {
     let script = r#"
 Get-Process | ForEach-Object {
     $cpu = if ($_.CPU) { [math]::Round($_.CPU, 1) } else { 0 }
-    "$($_.Id)|$($_.ProcessName)|$cpu|$($_.WorkingSet64)"
+    $path = try { $_.Path } catch { '' }
+    "$($_.Id)|$($_.ProcessName)|$cpu|$($_.WorkingSet64)|$path"
 }
 "#;
     let out = Command::new(shell)
@@ -245,10 +252,18 @@ Get-Process | ForEach-Object {
         let Ok(pid) = parts[0].parse::<u32>() else {
             continue;
         };
+        let path = parts.get(4).copied().unwrap_or("").trim();
+        let cmdline = if path.is_empty() {
+            parts[1].to_string()
+        } else {
+            path.to_string()
+        };
+        let (name, proc_type) = resolve_name_and_type(parts[1], &cmdline);
         procs.push(ProcInfo {
             pid,
-            name: parts[1].to_string(),
-            cmdline: parts[1].to_string(),
+            name,
+            proc_type,
+            cmdline,
             cpu_pct: parts[2].parse::<f64>().unwrap_or(0.0),
             ram_bytes: parts[3].parse::<u64>().unwrap_or(0),
             gpu_mem: None,
@@ -363,8 +378,21 @@ Get-NetTCPConnection -State Listen -ErrorAction SilentlyContinue | ForEach-Objec
     map
 }
 
+pub(crate) fn has_nvidia_smi() -> bool {
+    static AVAILABLE: OnceLock<bool> = OnceLock::new();
+    *AVAILABLE.get_or_init(|| {
+        Command::new("nvidia-smi")
+            .arg("--version")
+            .output()
+            .is_ok_and(|out| out.status.success())
+    })
+}
+
 fn collect_gpu_usage() -> HashMap<u32, String> {
     let mut map = HashMap::new();
+    if !has_nvidia_smi() {
+        return map;
+    }
     let Ok(out) = Command::new("nvidia-smi")
         .args([
             "--query-compute-apps=pid,used_memory",
@@ -391,11 +419,14 @@ fn collect_gpu_usage() -> HashMap<u32, String> {
 
 #[cfg(windows)]
 fn detect_windows_shell() -> &'static str {
-    if Command::new("pwsh").arg("-Version").output().is_ok() {
-        "pwsh"
-    } else {
-        "powershell"
-    }
+    static SHELL: OnceLock<&'static str> = OnceLock::new();
+    SHELL.get_or_init(|| {
+        if Command::new("pwsh").arg("-Version").output().is_ok() {
+            "pwsh"
+        } else {
+            "powershell"
+        }
+    })
 }
 
 #[cfg(test)]

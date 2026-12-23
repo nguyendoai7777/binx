@@ -3,6 +3,8 @@ use std::process::Command;
 #[cfg(target_os = "linux")]
 use std::fs;
 
+use crate::unix_proc::has_nvidia_smi;
+
 #[derive(Debug, Clone, Default)]
 pub struct SysUsage {
     pub cpu_pct: f64,
@@ -174,7 +176,8 @@ fn sample_ram() -> (u64, u64) {
 
 fn sample_gpu() -> (Option<f64>, Option<u64>, Option<u64>) {
     // 1. NVIDIA GPU (Linux & Windows)
-    if let Ok(out) = Command::new("nvidia-smi")
+    if has_nvidia_smi()
+        && let Ok(out) = Command::new("nvidia-smi")
         .args([
             "--query-gpu=utilization.gpu,memory.used,memory.total",
             "--format=csv,noheader,nounits",

@@ -2,6 +2,7 @@ mod commands;
 mod completions;
 mod completions_data;
 mod exec;
+mod fuzzy;
 mod install;
 mod path_env;
 mod tui;
@@ -15,6 +16,7 @@ mod unix_ls;
 mod unix_pfind;
 mod unix_pkill;
 mod unix_proc;
+mod unix_proc_name;
 mod unix_sudo;
 mod unix_sys_usage;
 mod unix_text;
@@ -40,7 +42,11 @@ fn main() -> ExitCode {
         return dispatch(spec, &args[1..]);
     }
 
-    run_cli(&args[1..])
+    run_cli(&invoked, &args[1..])
+}
+
+fn is_installer_binary_name(invoked: &str) -> bool {
+    invoked.starts_with("binx_") || invoked.starts_with("binx-")
 }
 
 fn extract_invoked_name(arg0: &str) -> Option<String> {
@@ -53,8 +59,15 @@ fn extract_invoked_name(arg0: &str) -> Option<String> {
     Some(stripped.to_string())
 }
 
-fn run_cli(args: &[String]) -> ExitCode {
+fn run_cli(invoked: &str, args: &[String]) -> ExitCode {
     let Some(subcmd) = args.first().map(String::as_str) else {
+        if is_installer_binary_name(invoked) {
+            let code = install::run_install(&InstallOptions::default());
+            if !io::stdout().is_terminal() {
+                notify_install_result(code == ExitCode::SUCCESS);
+            }
+            return code;
+        }
         if io::stdout().is_terminal() {
             return tui::run_tui();
         }
@@ -232,6 +245,43 @@ fn print_command_list() {
     }
 }
 
+fn notify_install_result(success: bool) {
+    let title = "binx";
+    let body = if success {
+        "Installed success"
+    } else {
+        "Install failed"
+    };
+
+    #[cfg(target_os = "linux")]
+    {
+        let urgency = if success { "normal" } else { "critical" };
+        let sent = std::process::Command::new("notify-send")
+            .args(["-a", "binx", "-u", urgency, title, body])
+            .status()
+            .is_ok_and(|s| s.success());
+        if !sent {
+            let flag = if success { "--info" } else { "--error" };
+            let _ = std::process::Command::new("zenity")
+                .args([flag, "--title", title, "--text", body])
+                .status();
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let script = format!("display notification \"{body}\" with title \"{title}\"");
+        let _ = std::process::Command::new("osascript")
+            .args(["-e", &script])
+            .status();
+    }
+
+    #[cfg(windows)]
+    {
+        let _ = (title, body);
+    }
+}
+
 fn print_help() {
     let default_dir = path_env::default_bin_dir()
         .map(|p| p.display().to_string())
@@ -263,5 +313,13 @@ mod tests {
         assert_eq!(extract_invoked_name("ii").as_deref(), Some("ii"));
         assert_eq!(extract_invoked_name("C:\\Users\\u\\bin\\OPEN.EXE").as_deref(), Some("open"));
         assert_eq!(extract_invoked_name("binx.exe").as_deref(), Some("binx"));
+    }
+
+    #[test]
+    fn detects_release_installer_binary_names() {
+        assert!(is_installer_binary_name("binx_0.1.0_linux_amd64"));
+        assert!(is_installer_binary_name("binx_0.1.0_win_x64"));
+        assert!(is_installer_binary_name("binx_0.1.0_macos_arm64"));
+        assert!(!is_installer_binary_name("binx"));
     }
 }
